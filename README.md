@@ -2,6 +2,8 @@
 
 **Live:** https://maartenplieger.github.io/blackbody-spectrum-viewer/
 
+[![Black body spectrum viewer at 3000 K, showing the Planck curve, the Sun's curve, Earth seen from space and MTG FCI channels](preview.png)](https://maartenplieger.github.io/blackbody-spectrum-viewer/)
+
 An interactive page about black body radiation. Pick a temperature and see how the Planck curve shifts, along with:
 
 - the colour the body glows at that temperature
