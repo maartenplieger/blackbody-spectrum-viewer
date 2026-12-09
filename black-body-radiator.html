@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Black body radiator</title>
+<style>
+:root{--text-primary:#1a1a1a;--text-secondary:#666;--text-muted:#878787;--bg:#ffffff;--bg-neutral:#f3f2ee;--border:rgba(11,11,11,.15);--radius:8px;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--text-primary:#efefef;--text-secondary:#9c9c9c;--text-muted:#878787;--bg:#191919;--bg-neutral:#262624;--border:rgba(255,255,255,.15)}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text-primary);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+.page{display:flex;flex-direction:column;height:100vh;min-height:620px;max-width:1400px;margin:0 auto;padding:20px 24px}
+h1{font-size:20px;font-weight:500;margin:0 0 14px}
+.bb-row{display:flex;align-items:center;gap:12px;margin:0 0 12px}
+.bb-row input{flex:1;accent-color:#e24b4a}
+.bb-top{display:grid;grid-template-columns:150px minmax(0,1fr);gap:20px;align-items:center;margin:0 0 14px}
+.bb-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
+.bb-card{background:var(--bg-neutral);border-radius:var(--radius);padding:.7rem 1rem}
+.bb-card p{margin:0}
+.bb-lab{font-size:13px;color:var(--text-secondary)}
+.bb-val{font-size:22px;font-weight:500;font-variant-numeric:tabular-nums}
+.bb-presets{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+button{font:inherit;font-size:13px;background:transparent;color:var(--text-primary);border:.5px solid var(--border);border-radius:var(--radius);padding:6px 12px;cursor:pointer}
+button[aria-pressed="true"]{background:var(--bg-neutral);border-color:#257de0}
+button:hover{background:var(--bg-neutral)}
+.legend{display:flex;flex-wrap:wrap;gap:16px;margin-bottom:8px;font-size:12px;color:var(--text-secondary)}
+label{white-space:nowrap}
+.legend span{display:flex;align-items:center;gap:6px}
+.plot-wrap{position:relative;flex:1 1 auto;min-height:340px}
+.plot-wrap canvas{position:absolute;inset:0;width:100%;height:100%}
+#bbOver{pointer-events:auto;cursor:crosshair}
+#bbTip{position:absolute;pointer-events:none;display:none;background:var(--bg);border:.5px solid var(--border);border-radius:var(--radius);padding:8px 10px;font-size:12px;line-height:1.55;min-width:220px;max-width:340px;z-index:2;box-shadow:0 4px 14px rgba(0,0,0,.12)}
+#bbTip .r{display:flex;align-items:center;gap:6px;justify-content:space-between}
+#bbTip .k{display:flex;align-items:center;gap:6px;color:var(--text-secondary)}
+#bbTip .v{font-variant-numeric:tabular-nums;color:var(--text-primary)}
+#bbTip .sw{width:10px;height:2px;display:inline-block}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Black body radiation</h1>
+
+  <div class="bb-row">
+    <label for="bbT" style="font-size:14px;color:var(--text-secondary)">Temperature</label>
+    <input type="range" id="bbT" min="200" max="12000" step="1" value="3000">
+    <span style="min-width:150px;text-align:right;font-variant-numeric:tabular-nums;font-size:14px"><span id="bbTout" style="font-weight:500">3000 K</span> <span id="bbCout" style="color:var(--text-secondary)">(2727 °C)</span></span>
+  </div>
+
+  <div class="bb-presets">
+    <button data-t="288">Earth 288 K</button>
+    <button data-t="1000">Hot stove 1000 K</button>
+    <button data-t="1900">Candle 1900 K</button>
+    <button data-t="2700">Light bulb 2700 K</button>
+    <button data-t="5800">Sun 5800 K</button>
+    <button data-t="10000">Blue star 10000 K</button>
+  </div>
+
+  <div class="bb-top">
+    <canvas id="bbBody" role="img" aria-label="The black body, drawn in the colour it glows at the chosen temperature" style="width:150px;height:150px"></canvas>
+    <div class="bb-cards">
+      <div class="bb-card"><p class="bb-lab">Peak wavelength</p><p class="bb-val" id="bbPeak">966 nm</p></div>
+      <div class="bb-card"><p class="bb-lab">Peak lies in</p><p class="bb-val" id="bbBand">Infrared</p></div>
+      <div class="bb-card"><p class="bb-lab">Emitted power σT⁴</p><p class="bb-val" id="bbPow">4.6 MW/m²</p></div>
+      <div class="bb-card"><p class="bb-lab">Share in visible</p><p class="bb-val" id="bbVis">8%</p></div>
+    </div>
+  </div>
+
+  <div class="legend">
+    <span><span style="width:16px;height:2px;background:var(--text-primary)"></span>Chosen temperature</span>
+    <span><span style="width:16px;height:0;border-top:2px dashed #f2a600"></span>Sun, 5800 K</span>
+    <span><span style="width:16px;height:0;border-top:2px dotted #257de0"></span><span id="bbEarthLeg">Earth, 288 K (peak ≈ 10 µm)</span></span>
+    <span id="bbEarthToaLeg" style="display:none"><span style="width:16px;height:2px;background:#257de0"></span>Earth seen from space</span>
+    <span><span style="width:10px;height:10px;border-radius:50%;background:#e24b4a"></span>Peak (Wien's law)</span>
+    <label style="display:flex;align-items:center;gap:6px;margin-left:auto;cursor:pointer;color:var(--text-primary)"><input type="checkbox" id="bbFci" checked style="accent-color:#6a4ce2"><span style="width:10px;height:10px;border-radius:2px;background:rgba(106,76,226,.35)"></span>MTG FCI channels</label>
+    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--text-primary)"><input type="checkbox" id="bbRef" checked style="accent-color:#00b894"><span style="width:16px;height:2px;background:#00b894"></span>Reflected sunlight at TOA</label>
+    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--text-primary)"><input type="checkbox" id="bbTot" checked style="accent-color:#e24d8b"><span style="width:16px;height:3px;background:#e24d8b"></span>Total seen from space</label>
+    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--text-primary)"><input type="checkbox" id="bbAbs" checked style="accent-color:#257de0">Atmospheric absorption</label>
+  </div>
+  <div id="reflRow" style="display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center;margin:0 0 10px;font-size:13px;color:var(--text-secondary)">
+    <label id="albLab" style="display:flex;align-items:center;gap:10px;flex:1;min-width:260px">Albedo <input type="range" id="bbAlb" min="0" max="1" step="0.01" value="0.6" style="flex:1;accent-color:#00b894"> <span id="bbAlbOut" style="min-width:36px;color:var(--text-primary);font-variant-numeric:tabular-nums">0.60</span></label>
+    <label style="display:flex;align-items:center;gap:10px;flex:1;min-width:260px">Local solar time <input type="range" id="bbHour" min="0" max="24" step="0.25" value="12" style="flex:1;accent-color:#00b894"> <span id="bbHourOut" style="min-width:44px;color:var(--text-primary);font-variant-numeric:tabular-nums">12:00</span></label>
+    <label style="display:flex;align-items:center;gap:10px;flex:1;min-width:220px">Latitude <input type="range" id="bbLat" min="-90" max="90" step="1" value="52" style="flex:1;accent-color:#00b894"> <span id="bbLatOut" style="min-width:40px;color:var(--text-primary);font-variant-numeric:tabular-nums">52° N</span></label>
+    <label style="display:flex;align-items:center;gap:10px;flex:1;min-width:220px">Date <input type="range" id="bbDoy" min="1" max="365" step="1" value="338" style="flex:1;accent-color:#00b894"> <span id="bbDoyOut" style="min-width:52px;color:var(--text-primary);font-variant-numeric:tabular-nums">4 Dec</span></label>
+    <span id="bbSun" style="color:var(--text-primary);font-variant-numeric:tabular-nums"></span>
+    <span id="bbCross" style="color:var(--text-primary)"></span>
+  </div>
+  <div style="display:flex;flex-wrap:wrap;gap:10px 28px;align-items:center;margin:0 0 10px;font-size:13px;color:var(--text-secondary)">
+    <span style="display:flex;align-items:center;gap:8px">Earth surface
+      <button id="bbLand" aria-pressed="true">Land</button><button id="bbSea" aria-pressed="false">Sea</button></span>
+    <label style="display:flex;align-items:center;gap:10px;flex:1;min-width:260px">Daily mean temperature <input type="range" id="bbTmean" min="220" max="320" step="1" value="288" style="flex:1;accent-color:#257de0"> <span id="bbTmeanOut" style="min-width:96px;color:var(--text-primary);font-variant-numeric:tabular-nums">288 K (15 °C)</span></label>
+    <span id="bbEarthNow" style="color:var(--text-primary);font-variant-numeric:tabular-nums"></span>
+  </div>
+  <div class="plot-wrap" id="plotWrap">
+    <canvas id="bbPlot" role="img" aria-label="Log–log plot of spectral radiance against wavelength from 0.1 to 50 micrometres, with the chosen temperature's Planck curve, the Sun's curve and Earth's curve">Planck curves for the chosen temperature, the Sun and Earth.</canvas>
+    <canvas id="bbOver" aria-hidden="true"></canvas>
+    <div id="bbTip" role="status"></div>
+  </div>
+  <div style="display:flex;justify-content:flex-start;margin-top:8px">
+    <button id="bbPanel" aria-expanded="false"><i aria-hidden="true">▸</i> Show absorption panel</button>
+  </div>
+</div>
+
+<script>
+const h=6.62607015e-34,c=2.99792458e8,k=1.380649e-23,sig=5.670374e-8,WIEN=2.897771955e6;
+const planck=(nm,T)=>{const l=nm*1e-9;const e=h*c/(l*k*T);if(e>700)return 0;return 2*h*c*c/Math.pow(l,5)/(Math.exp(e)-1)*1e-9;};
+const g=(x,m,s1,s2)=>{const s=x<m?s1:s2;return Math.exp(-0.5*((x-m)/s)**2);};
+const xb=l=>1.056*g(l,599.8,37.9,31)+0.362*g(l,442,16,26.7)-0.065*g(l,501.1,20.4,26.2);
+const yb=l=>0.821*g(l,568.8,46.9,40.5)+0.286*g(l,530.9,16.3,31.1);
+const zb=l=>1.217*g(l,437,11.8,36)+0.681*g(l,459,26,13.8);
+const gam=v=>v<=0.0031308?12.92*v:1.055*Math.pow(v,1/2.4)-0.055;
+function bodyRGB(T){let X=0,Y=0,Z=0;for(let l=380;l<=780;l+=5){const p=planck(l,T);X+=p*xb(l);Y+=p*yb(l);Z+=p*zb(l);}
+ let r=3.2406*X-1.5372*Y-0.4986*Z,gg=-0.9689*X+1.8758*Y+0.0415*Z,b=0.0557*X-0.204*Y+1.057*Z;
+ r=Math.max(r,0);gg=Math.max(gg,0);b=Math.max(b,0);const m=Math.max(r,gg,b)||1;return [gam(r/m),gam(gg/m),gam(b/m)];}
+function wlRGB(l){let r=0,gg=0,b=0;
+ if(l<440){r=-(l-440)/60;b=1}else if(l<490){gg=(l-440)/50;b=1}else if(l<510){gg=1;b=-(l-510)/20}else if(l<580){r=(l-510)/70;gg=1}else if(l<645){r=1;gg=-(l-645)/65}else{r=1}
+ let f=l<420?0.3+0.7*(l-380)/40:l>700?0.3+0.7*(750-l)/50:1;f=Math.max(f,0.25);
+ return `rgb(${Math.round(255*Math.pow(r*f,0.8))},${Math.round(255*Math.pow(gg*f,0.8))},${Math.round(255*Math.pow(b*f,0.8))})`;}
+const mq=matchMedia('(prefers-color-scheme: dark)');
+let C,SUN,EARTH,REFL,TOT,dark;
+function theme(){dark=mq.matches;const cs=getComputedStyle(document.documentElement),v=n=>cs.getPropertyValue(n).trim();
+ C={ink:v('--text-primary'),sub:v('--text-secondary'),mut:v('--text-muted'),grid:dark?'#303030':'#e7e7e7',axis:dark?'#474747':'#c2c2c2',surf:v('--bg')};
+ SUN=dark?'#d28e05':'#f2a600';REFL=dark?'#00a888':'#00b894';TOT=dark?'#e24d8b':'#d4537e';EARTH=dark?'#338ced':'#257de0';}
+theme();
+const LX0=Math.log10(100),LX1=Math.log10(50000),LY0=-6,LY1=7;
+const sup=n=>String(n).replace(/-/g,'⁻').replace(/\d/g,d=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[d]);
+const FCI=[['VIS 0.4',0.444,0.060],['VIS 0.5',0.510,0.040],['VIS 0.6',0.640,0.050],['VIS 0.8',0.865,0.050],['VIS 0.9',0.914,0.020],['NIR 1.3',1.380,0.030],['NIR 1.6',1.610,0.050],['NIR 2.2',2.250,0.050],['IR 3.8',3.800,0.400],['WV 6.3',6.300,1.000],['WV 7.3',7.350,0.500],['IR 8.7',8.700,0.400],['IR 9.7',9.660,0.300],['IR 10.5',10.500,0.700],['IR 12.3',12.300,0.500],['IR 13.3',13.300,0.600]];
+function sunZen(){const d=-23.44*Math.cos(2*Math.PI*(+doy.value+10)/365)*Math.PI/180,f=+lat.value*Math.PI/180,ha=(+hour.value-12)*15*Math.PI/180;
+ const c=Math.sin(f)*Math.sin(d)+Math.cos(f)*Math.cos(d)*Math.cos(ha);return Math.acos(Math.max(-1,Math.min(1,c)))*180/Math.PI;}
+let surf='land';
+function earthT(){const f=+lat.value*Math.PI/180,d=-23.44*Math.cos(2*Math.PI*(+doy.value+10)/365)*Math.PI/180;
+ const noon=Math.max(0,Math.sin(f)*Math.sin(d)+Math.cos(f)*Math.cos(d));
+ const amp=(surf==='land'?10:0.5)*noon;
+ return +tmean.value+amp*Math.cos(2*Math.PI*(+hour.value-14)/24);}
+function earthUI(){const t=earthT(),m=+tmean.value;
+ document.getElementById('bbTmeanOut').textContent=m+' K ('+Math.round(m-273.15)+' °C)';
+ document.getElementById('bbEarthNow').textContent='Earth now '+t.toFixed(1)+' K ('+(t-273.15).toFixed(1)+' °C)';
+ document.getElementById('bbEarthLeg').textContent='Earth, '+Math.round(t)+' K (peak ≈ '+(WIEN/t/1000).toFixed(1)+' µm)';}
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function sunUI(){const hh=+hour.value,H=Math.floor(hh)%24,M=Math.round((hh-Math.floor(hh))*60);
+ document.getElementById('bbHourOut').textContent=String(hh>=24?24:H).padStart(2,'0')+':'+String(M).padStart(2,'0');
+ const la=+lat.value;document.getElementById('bbLatOut').textContent=Math.abs(la)+'°'+(la>0?' N':la<0?' S':'');
+ const dt=new Date(Date.UTC(2026,0,+doy.value));document.getElementById('bbDoyOut').textContent=dt.getUTCDate()+' '+MON[dt.getUTCMonth()];
+ const z=sunZen();document.getElementById('bbSun').textContent=z<90?'Day, solar zenith angle '+Math.round(z)+'°':'Night, Sun '+Math.round(z-90)+'° below horizon';}
+const totBox=document.getElementById('bbTot');let panelOpen=false;
+const DIL=Math.pow(6.957e8/1.496e11,2),refBox=document.getElementById('bbRef'),alb=document.getElementById('bbAlb'),hour=document.getElementById('bbHour'),tmean=document.getElementById('bbTmean'),lat=document.getElementById('bbLat'),doy=document.getElementById('bbDoy');
+const FCI_INFO={
+ 'VIS 0.4':['1 km','Blue band, strongly affected by aerosol and molecular scattering.','Blue component of true-colour imagery; detection of smoke, dust and haze, aerosol optical depth.'],
+ 'VIS 0.5':['1 km','Green band, new on FCI compared with SEVIRI.','Green component of true-colour imagery; aerosols, ocean colour and turbid coastal water.'],
+ 'VIS 0.6':['1 km (0.5 km HR)','Main visible window channel, high cloud and snow reflectance.','Daytime cloud imagery, cloud texture and convection, fog and snow; cloud optical thickness.'],
+ 'VIS 0.8':['1 km','Near-infrared window, vegetation is very bright here.','Vegetation (NDVI), land–water contrast, clouds over land, aerosols over sea.'],
+ 'VIS 0.9':['1 km','Sits on a water-vapour absorption band near 0.94 µm.','Daytime total column water vapour, compared with VIS 0.8 as clear reference.'],
+ 'NIR 1.3':['1 km','Strong water-vapour absorption: the lower atmosphere is hidden.','Detection of thin cirrus and high clouds; contrails; separates high from low clouds.'],
+ 'NIR 1.6':['1 km','Ice absorbs strongly, water droplets much less.','Cloud phase (ice vs water), snow vs cloud discrimination, particle size; Day Microphysics RGB.'],
+ 'NIR 2.2':['1 km (0.5 km HR)','Strong absorption by ice and large droplets.','Cloud particle size and phase, fire detection during the day, burned areas.'],
+ 'IR 3.8':['2 km (1 km HR)','Shortwave IR window: by day reflected sunlight plus emission, by night only emission.','Fires and hotspots, night-time fog and low cloud (with IR 10.5), cloud microphysics, night SST.'],
+ 'WV 6.3':['2 km','Strong water-vapour absorption, sees the upper troposphere (about 300–500 hPa).','Upper-level humidity, jet streams, dry intrusions, troughs and PV anomalies; atmospheric motion vectors.'],
+ 'WV 7.3':['2 km','Weaker water-vapour absorption, sees the mid troposphere (about 500–700 hPa).','Mid-level moisture and dry layers, motion vectors at lower levels; SO₂ from volcanic eruptions.'],
+ 'IR 8.7':['2 km','Thermal window with ice/water emissivity contrast and SO₂ sensitivity.','Cloud phase (with 10.5/12.3), dust and volcanic ash, SO₂; Dust and Ash RGBs.'],
+ 'IR 9.7':['2 km','Ozone absorption band, sees ozone in the stratosphere.','Total ozone, stratospheric intrusions and tropopause folds linked to cyclogenesis; Airmass RGB.'],
+ 'IR 10.5':['2 km (1 km HR)','Cleanest thermal window: measures the temperature of what it sees.','Day-and-night IR imagery, cloud-top and surface temperature, convection (cold overshooting tops).'],
+ 'IR 12.3':['2 km','"Dirty" window with more water-vapour absorption than 10.5.','Split window with IR 10.5: low-level moisture, SST correction, dust/ash (reverse difference), thin cirrus.'],
+ 'IR 13.3':['2 km','Edge of the 15 µm CO₂ band, sees the mid to upper troposphere.','Cloud-top height (CO₂ slicing), semi-transparent cloud, temperature and instability.']};
+function nearFCI(um){let best=null,bd=1e9;for(const [n,cw,bw] of FCI){const inside=Math.abs(um-cw)<=bw/2;const d=inside?0:Math.abs(Math.log10(um/cw));if(d<bd){bd=d;best=[n,cw,bw];}}return bd<=0.025?best:null;}
+const fciBox=document.getElementById('bbFci'),absBox=document.getElementById('bbAbs'),fciCols=[];
+const sl=document.getElementById('bbT'),plot=document.getElementById('bbPlot'),body=document.getElementById('bbBody'),wrap=document.getElementById('plotWrap');
+function setup(cv,w,hh){const d=window.devicePixelRatio||1;cv.width=Math.round(w*d);cv.height=Math.round(hh*d);const x=cv.getContext('2d');x.setTransform(d,0,0,d,0,0);return x;}
+function drawBody(T){const S=150,x=setup(body,S,S);x.clearRect(0,0,S,S);
+ const [r,gg,b]=bodyRGB(T);const br=Math.min(1,Math.pow(Math.max(0,(T-550)/1800),1.4));
+ const base=dark?[0.12,0.12,0.12]:[0.1,0.1,0.1];
+ const col=[r,gg,b].map((v,i)=>Math.round(255*(base[i]*(1-br)+v*br)));
+ x.fillStyle=`rgb(${col})`;x.beginPath();x.arc(S/2,S/2,S/2-6,0,Math.PI*2);x.fill();
+ x.strokeStyle=C.axis;x.lineWidth=1;x.stroke();}
+const GAS={'H₂O':dark0()?'#338ced':'#257de0','CO₂':dark0()?'#e76624':'#f47230','O₃':dark0()?'#00a888':'#00b894','O₂':dark0()?'#d28e05':'#f2a600','CH₄':dark0()?'#e24d8b':'#ee7fac','N₂O':dark0()?'#0aac23':'#008a17'};
+function dark0(){return matchMedia('(prefers-color-scheme: dark)').matches;}
+const BANDS=[
+ ['H₂O',0.72,0.012,0.3],['H₂O',0.82,0.014,0.35],['H₂O',0.94,0.03,0.75],['H₂O',1.13,0.035,0.8],['H₂O',1.38,0.07,0.98],['H₂O',1.87,0.09,1],['H₂O',2.7,0.17,1],['H₂O',3.2,0.12,0.3],['H₂O',6.3,1.05,1],
+ ['CO₂',1.43,0.02,0.1],['CO₂',1.6,0.03,0.15],['CO₂',2.0,0.05,0.6],['CO₂',2.75,0.08,0.9],['CO₂',4.3,0.13,1],['CO₂',15,1.4,1],
+ ['O₃',0.6,0.09,0.05],['O₃',9.6,0.3,0.65],['O₃',4.75,0.05,0.2],
+ ['O₂',0.687,0.006,0.6],['O₂',0.762,0.007,0.9],['O₂',1.27,0.012,0.3],
+ ['CH₄',2.3,0.05,0.3],['CH₄',3.3,0.06,0.4],['CH₄',7.7,0.15,0.5],
+ ['N₂O',4.5,0.06,0.5],['N₂O',7.8,0.1,0.3],['N₂O',17,0.4,0.4]];
+function absorb(um){const per={};const add=(g,a)=>{per[g]=1-(1-(per[g]||0))*(1-Math.min(a,1));};
+ for(const [g,c,w,a] of BANDS){const z=(um-c)/w;if(Math.abs(z)<4)add(g,a*Math.exp(-(z**4)));}
+ add('O₃',um<0.29?1:um<0.34?Math.pow((0.34-um)/0.05,1.5):0);
+ if(um>3)add('H₂O',0.08+(um>7&&um<14?0.07:0));
+ if(um>16)add('H₂O',1-Math.exp(-(um-16)/3.5));
+ let t=1,top=null,best=0;for(const g in per){t*=1-per[g];if(per[g]>best){best=per[g];top=g;}}
+ return {a:1-t,gas:top};}
+const GAS_T={'H₂O':240,'CO₂':218,'O₃':255,'O₂':250,'CH₄':255,'N₂O':255};
+function earthTOA(nm,Ts){const r=absorb(nm/1000);if(!r.gas)return planck(nm,Ts);
+ const Tg=GAS_T[r.gas],Te=Ts-(Ts-Math.min(Tg,Ts))*r.a;
+ return (1-r.a)*planck(nm,Ts)+r.a*planck(nm,Te);}
+function drawAbs(x,X,pl,pw,y0,h){
+ x.strokeStyle=C.grid;x.lineWidth=1;x.font='12px system-ui,sans-serif';x.textAlign='right';x.textBaseline='middle';
+ [0,50,100].forEach(v=>{const y=y0+h-v/100*h;x.beginPath();x.moveTo(pl,y);x.lineTo(pl+pw,y);x.stroke();x.fillStyle=C.sub;x.fillText(v+'%',pl-6,y);});
+ const N=Math.round(pw*3);
+ for(let i=0;i<N;i++){const l0=LX0+(LX1-LX0)*i/N,l1=LX0+(LX1-LX0)*(i+1)/N,um=Math.pow(10,(l0+l1)/2)/1000,r=absorb(um);if(r.a<0.004)continue;
+  x.fillStyle=GAS[r.gas];x.fillRect(X(Math.pow(10,l0)),y0+h-r.a*h,X(Math.pow(10,l1))-X(Math.pow(10,l0))+0.4,r.a*h);}
+ x.strokeStyle=C.axis;x.beginPath();x.moveTo(pl,y0+h);x.lineTo(pl+pw,y0+h);x.stroke();
+ x.textAlign='left';x.textBaseline='bottom';let gx=pl;x.font='12px system-ui,sans-serif';
+ x.fillStyle=C.sub;const ttl='Atmospheric absorption, clear sky, vertical path (approximate, simplified band model)   ';x.fillText(ttl,gx,y0-4);gx+=x.measureText(ttl).width;
+ for(const g in GAS){x.fillStyle=GAS[g];x.fillRect(gx,y0-14,10,10);x.fillStyle=C.sub;x.fillText(g,gx+14,y0-4);gx+=x.measureText(g).width+28;}
+ x.save();x.translate(14,y0+h/2);x.rotate(-Math.PI/2);x.fillStyle=C.sub;x.textAlign='center';x.textBaseline='middle';x.fillText('Absorbed',0,0);x.restore();}
+let LAY=null;
+function reflAt(nm){if(!refBox.checked)return null;const z=sunZen();if(z>=90)return 0;const A=+alb.value,mu=Math.cos(z*Math.PI/180);
+ let v=A*mu*DIL*planck(nm,5800);if(absBox.checked)v*=Math.pow(1-absorb(nm/1000).a,1/mu+1);return v;}
+function earthPart(nm){const Ts=earthT();return absBox.checked?earthTOA(nm,Ts):planck(nm,Ts);}
+function totalAt(nm){const r=reflAt(nm)||0;return earthPart(nm)+r;}
+function sci(v){if(v===null)return '';if(!(v>1e-12))return '≈ 0';const e=Math.floor(Math.log10(v)),m=v/Math.pow(10,e);return m.toFixed(2)+' × 10'+sup(e);}
+function drawPlot(T){const W=wrap.clientWidth,H=wrap.clientHeight,x=setup(plot,W,H);x.clearRect(0,0,W,H);
+ const absOn=absBox.checked&&panelOpen,pl=56,pr=12,pt=12,pb=44,pw=W-pl-pr,tot=H-pt-pb,gap=34;
+ const ph2=absOn?Math.max(110,Math.round(tot*0.28)):0,ph=absOn?tot-ph2-gap:tot,y2=pt+ph+gap,axY=absOn?y2+ph2:pt+ph;
+ const X=nm=>pl+(Math.log10(nm)-LX0)/(LX1-LX0)*pw;
+ const Y=v=>{const lv=v>0?Math.log10(v):LY0-1;return pt+ph-(lv-LY0)/(LY1-LY0)*ph;};
+ const step=ph>520?1:2;
+ x.font='12px system-ui,sans-serif';x.textAlign='right';x.textBaseline='middle';
+ for(let e=LY0;e<=LY1;e++){if(e%step)continue;const y=Y(Math.pow(10,e));x.strokeStyle=C.grid;x.lineWidth=1;x.beginPath();x.moveTo(pl,y);x.lineTo(W-pr,y);x.stroke();x.fillStyle=C.sub;x.fillText('10'+sup(e),pl-6,y);}
+ x.save();x.beginPath();x.rect(pl,pt,pw,ph);x.clip();
+ for(let l=380;l<750;l+=2){x.fillStyle=wlRGB(l);x.globalAlpha=0.16;x.fillRect(X(l),pt,X(l+2)-X(l)+0.5,ph);}
+ x.globalAlpha=1;
+ const N=Math.max(500,Math.round(pw));for(let i=0;i<N;i++){const l0=Math.pow(10,LX0+(LX1-LX0)*i/N),l1=Math.pow(10,LX0+(LX1-LX0)*(i+1)/N),lm=(l0+l1)/2,y=Y(planck(lm,T));
+  if(y>=pt+ph)continue;const vis=lm>=380&&lm<750;x.fillStyle=vis?wlRGB(lm):lm<380?'rgba(127,119,221,0.28)':'rgba(216,90,48,0.22)';x.globalAlpha=vis?0.9:1;x.fillRect(X(l0),y,X(l1)-X(l0)+0.6,pt+ph-y);}
+ x.globalAlpha=1;
+ const curve=(T2,col,dash,w)=>{x.setLineDash(dash);x.strokeStyle=col;x.lineWidth=w;x.lineJoin='round';x.beginPath();let st=false;
+  for(let i=0;i<=800;i++){const l=Math.pow(10,LX0+(LX1-LX0)*i/800),v=planck(l,T2);if(v<=0){st=false;continue;}const px=X(l),py=Y(v);st?x.lineTo(px,py):x.moveTo(px,py);st=true;}x.stroke();x.setLineDash([]);};
+ if(fciBox.checked){
+  x.font='11px system-ui,sans-serif';fciCols.length=0;
+  FCI.forEach(([n,cw,bw])=>{const a=X((cw-bw/2)*1000),b=X((cw+bw/2)*1000),w=Math.max(b-a,2);
+   x.fillStyle=dark?'rgba(152,135,239,0.28)':'rgba(106,76,226,0.22)';x.fillRect(a,pt,w,ph);fciCols.push([a,w]);
+   x.fillStyle=dark?'rgba(152,135,239,0.9)':'rgba(106,76,226,0.85)';x.fillRect(a,pt,w,2);});
+  x.save();x.fillStyle=C.ink;x.textAlign='right';x.textBaseline='middle';
+  FCI.forEach(([n,cw])=>{x.save();x.translate(X(cw*1000),pt+22);x.rotate(-Math.PI/2);x.fillText(n,-0,0);x.restore();});
+  x.restore();x.font='12px system-ui,sans-serif';}
+ curve(5800,SUN,[6,4],1.5);curve(earthT(),EARTH,[2,3],2);
+ if(absBox.checked){const Ts=earthT();x.strokeStyle=EARTH;x.lineWidth=2;x.lineJoin='round';x.beginPath();let st=false;
+  for(let i=0;i<=1600;i++){const l=Math.pow(10,LX0+(LX1-LX0)*i/1600);if(l<2500)continue;const v=earthTOA(l,Ts);if(!(v>0)){st=false;continue;}const px=X(l),py=Y(v);st?x.lineTo(px,py):x.moveTo(px,py);st=true;}x.stroke();
+  x.fillStyle=C.ink;x.textAlign='left';x.textBaseline='top';x.fillText('Earth seen from space',X(16000),Y(earthTOA(16000,Ts))+6);}
+ const co=document.getElementById('bbCross');co.textContent='';
+ if(refBox.checked&&sunZen()>=90){co.textContent='Night: no reflected sunlight, only thermal emission';
+  x.fillStyle=C.ink;x.textAlign='center';x.textBaseline='middle';x.fillText('Night: no reflected sunlight',X(600),Y(1e-1));}
+ if(refBox.checked&&sunZen()<90){const A=+alb.value,mu=Math.cos(sunZen()*Math.PI/180),am=1/mu+1;
+  const R=nm=>{let v=A*mu*DIL*planck(nm,5800);if(absBox.checked)v*=Math.pow(1-absorb(nm/1000).a,am);return v;};
+  x.strokeStyle=REFL;x.lineWidth=2;x.beginPath();let st=false;
+  for(let i=0;i<=1200;i++){const l=Math.pow(10,LX0+(LX1-LX0)*i/1200),v=R(l);if(!(v>1e-9)){st=false;continue;}const px=X(l),py=Y(v);st?x.lineTo(px,py):x.moveTo(px,py);st=true;}x.stroke();
+  let cross=null;for(let l=1500;l<12000;l+=5){const r0=A*mu*DIL*planck(l,5800),e0=planck(l,earthT());if(e0>=r0){cross=l;break;}}
+  if(cross&&A>0){const cx=X(cross),cy=Y(planck(cross,earthT()));x.fillStyle=REFL;x.strokeStyle=C.surf;x.lineWidth=2;x.beginPath();x.arc(cx,cy,5,0,Math.PI*2);x.fill();x.stroke();
+   x.fillStyle=C.ink;x.textAlign='right';x.textBaseline='bottom';x.fillText('reflected = emitted ≈ '+(cross/1000).toFixed(1)+' µm',cx-8,cy-6);
+   co.textContent='Reflected and emitted equal at ≈ '+(cross/1000).toFixed(1)+' µm';}else co.textContent='';
+  const pk=WIEN/5800;x.fillStyle=C.ink;x.textAlign='left';x.textBaseline='bottom';x.fillText('reflected sunlight'+(absBox.checked?' (after atmosphere)':''),X(pk*1.05),Y(R(pk))-6);}
+ if(totBox.checked){x.strokeStyle=TOT;x.lineWidth=3;x.lineJoin='round';x.globalAlpha=0.9;x.beginPath();let st=false;
+  for(let i=0;i<=1600;i++){const l=Math.pow(10,LX0+(LX1-LX0)*i/1600),v=totalAt(l);if(!(v>0)){st=false;continue;}const px=X(l),py=Y(v);st?x.lineTo(px,py):x.moveTo(px,py);st=true;}x.stroke();x.globalAlpha=1;
+  const tx=560,tv=totalAt(tx);if(tv>0){x.fillStyle=C.ink;x.textAlign='center';x.textBaseline='top';x.fillText('total seen from space',X(tx),Y(tv)+8);}}
+ curve(T,C.ink,[],2);
+ const ex=X(10000),ey=Y(planck(10000,earthT()));x.fillStyle=EARTH;x.strokeStyle=C.surf;x.lineWidth=2;x.beginPath();x.arc(ex,ey,4,0,Math.PI*2);x.fill();x.stroke();
+ x.textAlign='center';x.textBaseline='bottom';x.fillStyle=C.sub;x.fillText('Earth '+Math.round(earthT())+' K, 10 µm',ex,ey-8);
+ const sx=X(WIEN/5800),sy=Y(planck(WIEN/5800,5800));x.fillText('Sun',sx,sy-6);
+ const lp=WIEN/T;if(lp>=100&&lp<=50000){const px=X(lp),py=Y(planck(lp,T));x.strokeStyle='#e24b4a';x.lineWidth=1;x.setLineDash([3,3]);x.beginPath();x.moveTo(px,py);x.lineTo(px,pt+ph);x.stroke();x.setLineDash([]);
+  x.fillStyle='#e24b4a';x.strokeStyle=C.surf;x.lineWidth=2;x.beginPath();x.arc(px,py,5,0,Math.PI*2);x.fill();x.stroke();}
+ x.restore();
+ x.strokeStyle=C.axis;x.lineWidth=1;x.beginPath();x.moveTo(pl,pt+ph);x.lineTo(W-pr,pt+ph);x.stroke();
+ if(absOn){drawAbs(x,X,pl,pw,y2,ph2);
+  if(fciBox.checked){x.fillStyle=dark?'rgba(152,135,239,0.28)':'rgba(106,76,226,0.22)';fciCols.forEach(([a,w])=>x.fillRect(a,y2,w,ph2));}
+  }
+ x.textAlign='center';x.textBaseline='top';x.fillStyle=C.sub;
+ [[100,'0.1'],[200,'0.2'],[500,'0.5'],[1000,'1'],[2000,'2'],[5000,'5'],[10000,'10'],[20000,'20'],[50000,'50']].forEach(([l,t])=>{x.strokeStyle=C.grid;x.beginPath();x.moveTo(X(l),axY);x.lineTo(X(l),axY+4);x.stroke();x.fillText(t,X(l),axY+6);});
+ x.fillText('Wavelength (µm, log scale)',pl+pw/2,axY+24);
+ LAY={W,H,pl,pw,pt,ph,absOn,y2,ph2,axY};
+ x.fillStyle=C.mut;x.fillText('UV',X(200),pt+4);x.fillText('visible',X(530),pt+4);x.fillText('infrared',X(5000),pt+4);
+ x.save();x.translate(14,pt+ph/2);x.rotate(-Math.PI/2);x.fillStyle=C.sub;x.textBaseline='middle';x.fillText('Spectral radiance (W·sr⁻¹·m⁻²·nm⁻¹, log)',0,0);x.restore();}
+function stats(T){const lp=WIEN/T;
+ document.getElementById('bbPeak').textContent=lp>=1000?(lp/1000).toFixed(lp>=10000?1:2)+' µm':Math.round(lp)+' nm';
+ document.getElementById('bbBand').textContent=lp<380?'Ultraviolet':lp<=750?'Visible':'Infrared';
+ const P=sig*T**4;document.getElementById('bbPow').textContent=P>=1e6?(P/1e6).toFixed(P>=1e8?0:1)+' MW/m²':P>=1e3?(P/1e3).toFixed(1)+' kW/m²':Math.round(P)+' W/m²';
+ let vis=0;for(let l=380;l<750;l+=1)vis+=planck(l,T);vis*=Math.PI;
+ const frac=vis/P*100;document.getElementById('bbVis').textContent=frac<0.01?'≈ 0%':(frac<1?frac.toFixed(2):Math.round(frac))+'%';}
+function update(){panelUI();earthUI();document.getElementById('bbEarthToaLeg').style.display=absBox.checked?'flex':'none';const T=+sl.value;document.getElementById('bbTout').textContent=T+' K';
+ document.getElementById('bbCout').textContent='('+Math.round(T-273.15).toLocaleString('en-US')+' °C)';
+ drawBody(T);drawPlot(T);stats(T);}
+sl.addEventListener('input',update);
+fciBox.addEventListener('change',update);totBox.addEventListener('change',update);
+const pBtn=document.getElementById('bbPanel');
+function panelUI(){pBtn.style.display=absBox.checked?'':'none';pBtn.setAttribute('aria-expanded',panelOpen);
+ pBtn.innerHTML=(panelOpen?'<i aria-hidden="true">▾</i> Hide':'<i aria-hidden="true">▸</i> Show')+' absorption panel';}
+pBtn.addEventListener('click',()=>{panelOpen=!panelOpen;panelUI();update();});
+refBox.addEventListener('change',()=>{document.getElementById('albLab').style.display=refBox.checked?'flex':'none';update();});
+tmean.addEventListener('input',update);
+[['bbLand','land'],['bbSea','sea']].forEach(([id,v])=>document.getElementById(id).addEventListener('click',()=>{surf=v;
+ document.getElementById('bbLand').setAttribute('aria-pressed',v==='land');document.getElementById('bbSea').setAttribute('aria-pressed',v==='sea');update();}));
+alb.addEventListener('input',()=>{document.getElementById('bbAlbOut').textContent=(+alb.value).toFixed(2);update();});
+[hour,lat,doy].forEach(el=>el.addEventListener('input',()=>{sunUI();update();}));sunUI();absBox.addEventListener('change',update);
+document.querySelectorAll('.bb-presets button').forEach(b=>b.addEventListener('click',()=>{sl.value=b.dataset.t;update();}));
+const over=document.getElementById('bbOver'),tip=document.getElementById('bbTip');
+function hideTip(){tip.style.display='none';const o=over.getContext('2d');o.setTransform(1,0,0,1,0,0);o.clearRect(0,0,over.width,over.height);}
+function showTip(ev){if(!LAY)return;const rc=over.getBoundingClientRect(),mx=ev.clientX-rc.left,my=ev.clientY-rc.top,L=LAY;
+ const bottom=L.absOn?L.y2+L.ph2:L.pt+L.ph;
+ if(mx<L.pl||mx>L.pl+L.pw||my<L.pt||my>bottom){hideTip();return;}
+ const nm=Math.pow(10,LX0+(mx-L.pl)/L.pw*(LX1-LX0)),um=nm/1000,T=+sl.value,Ts=earthT();
+ const o=setup(over,L.W,L.H);o.clearRect(0,0,L.W,L.H);o.strokeStyle=C.sub;o.lineWidth=1;o.setLineDash([3,3]);
+ o.beginPath();o.moveTo(Math.round(mx)+.5,L.pt);o.lineTo(Math.round(mx)+.5,bottom);o.stroke();o.setLineDash([]);
+ const Yv=v=>{const lv=v>0?Math.log10(v):LY0-1;return L.pt+L.ph-(lv-LY0)/(LY1-LY0)*L.ph;};
+ const dot=(v,col)=>{if(!(v>0))return;const y=Yv(v);if(y<L.pt||y>L.pt+L.ph)return;o.fillStyle=col;o.strokeStyle=C.surf;o.lineWidth=2;o.beginPath();o.arc(mx,y,4,0,Math.PI*2);o.fill();o.stroke();};
+ const rows=[];const row=(col,dash,k,v)=>rows.push(`<div class="r"><span class="k"><span class="sw" style="${dash?'border-top:2px '+dash+' '+col+';height:0':'background:'+col}"></span>${k}</span><span class="v">${v}</span></div>`);
+ const bT=planck(nm,T),bS=planck(nm,5800),bE=planck(nm,Ts);
+ row(C.ink,null,T+' K',sci(bT));dot(bT,C.ink);
+ row(SUN,'dashed','Sun 5800 K',sci(bS));dot(bS,SUN);
+ row(EARTH,'dotted','Earth '+Math.round(Ts)+' K',sci(bE));dot(bE,EARTH);
+ if(absBox.checked&&nm>=2500){const e=earthTOA(nm,Ts);row(EARTH,null,'Earth seen from space',sci(e));dot(e,EARTH);}
+ const r=reflAt(nm);if(r!==null){row(REFL,null,'Reflected sunlight',sunZen()>=90?'night':sci(r));dot(r,REFL);}
+ if(totBox.checked){const t=totalAt(nm),r=reflAt(nm)||0;row(TOT,null,'<b style="font-weight:500;color:var(--text-primary)">Total seen from space</b>',sci(t));dot(t,TOT);
+  if(t>0)rows.push(`<div class="r"><span class="k" style="padding-left:16px">reflected share</span><span class="v">${Math.round(r/t*100)}%</span></div>`);}
+ let extra='';
+ if(absBox.checked){const a=absorb(um);extra+=`<div class="r"><span class="k">Absorbed</span><span class="v">${Math.round(a.a*100)}%${a.a>0.02&&a.gas?' ('+a.gas+')':''}</span></div>`;}
+ let chInfo='';
+ if(fciBox.checked){const ch=nearFCI(um);if(ch){const [n,cw,bw]=ch,inf=FCI_INFO[n];
+  chInfo=`<div style="border-top:.5px solid var(--border);margin:6px 0 4px"></div><div style="display:flex;align-items:center;gap:6px;font-weight:500"><span style="width:10px;height:10px;border-radius:2px;background:rgba(106,76,226,.45)"></span>FCI ${n}<span style="font-weight:400;color:var(--text-secondary)">· ${cw.toFixed(3)} ± ${(bw/2).toFixed(3)} µm · ${inf[0]}</span></div>`+
+   `<div style="color:var(--text-secondary);margin-top:2px">${inf[1]}</div><div style="margin-top:3px"><span style="color:var(--text-secondary)">Used for: </span>${inf[2]}</div>`;}}
+ const band=nm<380?'UV':nm<750?'visible':'infrared';
+ tip.innerHTML=`<div style="font-weight:500;margin-bottom:4px">${um<1?Math.round(nm)+' nm':um.toFixed(um<10?2:1)+' µm'} <span style="color:var(--text-secondary);font-weight:400">· ${band}</span></div>`+rows.join('')+(extra?'<div style="border-top:.5px solid var(--border);margin:5px 0 3px"></div>'+extra:'')+'<div style="color:var(--text-muted);margin-top:3px">W·sr⁻¹·m⁻²·nm⁻¹</div>'+chInfo;
+ tip.style.display='block';const tw=tip.offsetWidth,th=tip.offsetHeight;
+ let tx=mx+14;if(tx+tw>L.W-4)tx=mx-tw-14;let ty=Math.min(Math.max(my-th/2,0),L.H-th);
+ tip.style.left=tx+'px';tip.style.top=ty+'px';}
+over.addEventListener('mousemove',showTip);over.addEventListener('mouseleave',hideTip);
+new ResizeObserver(()=>drawPlot(+sl.value)).observe(wrap);
+mq.addEventListener('change',()=>{theme();update();});
+update();
+</script>
+</body>
+</html>
